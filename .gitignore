@@ -1,0 +1,15 @@
+# Environment variables & API keys
+.env
+.env.local
+.env.*
+!.env.example
+
+# Firebase & local config with sensitive keys
+firebase-config.js
+!firebase-config.example.js
+
+# Dependencies & temporary files
+node_modules/
+.DS_Store
+Thumbs.db
+*.log

@@ -12,6 +12,10 @@ window.MathJax = {
 };
 </script>
 <script src="author-config.js"></script>
+<script src="firebase-config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+<script src="firebase-init.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-mml-chtml.min.js" async onload="window.__mjReady&&window.__mjReady()"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,300;0,400;0,600;1,300;1,400&family=Fira+Code:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -594,6 +598,34 @@ mjx-container {
 /* Scrollbar for math on mobile */
 mjx-container[display="true"]::-webkit-scrollbar { height: 4px; }
 mjx-container[display="true"]::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+/* ── STAR & COPY BUTTONS ── */
+.star-btn { font-size: 11px; padding: 4px 8px; border-radius: 6px; }
+.star-btn.starred { background: #fef3e8; color: #d97706; border-color: #d97706; font-weight: 600; }
+[data-theme="dark"] .star-btn.starred { background: #2a1600; color: #fbbf24; }
+.copy-btn { font-size: 11px; padding: 4px 8px; border-radius: 6px; }
+
+/* ── DB BADGE ── */
+.db-badge { font-size: 11px; font-weight: 500; padding: 3px 10px; border-radius: 20px; border: 1px solid var(--border); color: var(--muted); background: var(--bg); display: inline-flex; align-items: center; gap: 4px; }
+.db-badge.online { border-color: var(--green); color: var(--green); background: var(--grn-lt); font-weight: 600; }
+
+/* ── FLASHCARD ── */
+.fc-box { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; width: 680px; max-width: 95vw; padding: 24px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); }
+.fc-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.fc-title { font-weight: 600; font-size: 16px; }
+.fc-count { font-family: 'Fira Code', monospace; font-size: 12px; color: var(--muted); }
+.fc-card { perspective: 1000px; min-height: 280px; cursor: pointer; user-select: none; }
+.fc-card-inner { position: relative; width: 100%; min-height: 280px; text-align: left; transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); transform-style: preserve-3d; }
+.fc-card.flipped .fc-card-inner { transform: rotateY(180deg); }
+.fc-front, .fc-back { position: absolute; width: 100%; min-height: 100%; backface-visibility: hidden; border-radius: 12px; padding: 22px 24px; border: 1px solid var(--border); background: var(--card); overflow-y: auto; max-height: 480px; box-shadow: var(--shadow); }
+.fc-back { transform: rotateY(180deg); background: var(--grn-lt); border-color: var(--green); }
+.fc-hint { margin-top: 20px; font-size: 11px; color: var(--faint); text-align: center; }
+.fc-ans-lbl { font-size: 11px; font-weight: 700; color: var(--green); margin-bottom: 8px; text-transform: uppercase; }
+.fc-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; }
+.fc-q { font-family: 'Lora', serif; font-size: 15px; line-height: 1.7; margin-top: 10px; }
+.fc-ans { font-family: 'Lora', serif; font-size: 14.5px; font-weight: 500; color: var(--text); margin-bottom: 12px; }
+.fc-sol { font-family: 'Lora', serif; font-size: 13.5px; line-height: 1.7; color: var(--text); }
+.qdot.flagged { border-color: #d97706; background: #fef9ec; color: #d97706; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -601,8 +633,10 @@ mjx-container[display="true"]::-webkit-scrollbar-thumb { background: var(--borde
 <div class="header">
   <div class="logo-mark">∑</div>
   <div class="logo-name">Kho <em>Bài Tập</em></div>
+  <span class="db-badge" id="dbBadge">🔥 Database</span>
   <div class="hright">
     <a href="#about" class="admin-link" id="donateLink" style="display:none">☕ Ủng hộ tác giả</a>
+    <button class="rand-btn" id="fcBtn">🗂️ Flashcard</button>
     <button class="rand-btn" id="randBtn">🎲 Đề ngẫu nhiên</button>
     <button class="theme-btn" id="themeBtn" title="Đổi giao diện">🌙</button>
     <a href="admin.html" class="admin-link">🔑 Admin</a>
@@ -661,6 +695,7 @@ mjx-container[display="true"]::-webkit-scrollbar-thumb { background: var(--borde
           <button class="chip" data-f="todo">Chưa làm</button>
           <button class="chip" data-f="done">Đã làm</button>
           <button class="chip" data-f="wrong">Làm sai</button>
+          <button class="chip" data-f="starred">⭐ Đã lưu</button>
         </div>
       </div>
       <div class="prog-track"><div class="prog-ok" id="progOk" style="width:0"></div><div class="prog-bad" id="progBad" style="width:0"></div></div>
@@ -691,6 +726,35 @@ mjx-container[display="true"]::-webkit-scrollbar-thumb { background: var(--borde
 <div id="printArea"></div>
 
 <div class="ov" id="examOv" hidden><div class="ov-box" id="examBox"></div></div>
+
+<div class="ov" id="fcOv" hidden>
+  <div class="fc-box">
+    <div class="fc-head">
+      <div class="fc-title">🗂️ Thẻ ghi nhớ (Flashcard)</div>
+      <div class="fc-count" id="fcCount">Câu 1/1</div>
+      <button class="mini-btn" id="fcClose">✕ Đóng</button>
+    </div>
+    <div class="fc-card" id="fcCard">
+      <div class="fc-card-inner" id="fcCardInner">
+        <div class="fc-front">
+          <span class="ex-tag" id="fcTag">Môn học</span>
+          <div class="fc-q" id="fcQ"></div>
+          <div class="fc-hint">💡 Nhấp chuột vào thẻ hoặc nhấn phím Space để lật xem đáp án</div>
+        </div>
+        <div class="fc-back">
+          <div class="fc-ans-lbl">ĐÁP ÁN ĐÚNG &amp; LỜI GIẢI</div>
+          <div class="fc-ans" id="fcAns"></div>
+          <div class="fc-sol" id="fcSol"></div>
+        </div>
+      </div>
+    </div>
+    <div class="fc-foot">
+      <button class="mini-btn" id="fcPrev">← Câu trước (Phím ←)</button>
+      <button class="mini-btn primary" id="fcFlip">🔄 Lật thẻ (Space)</button>
+      <button class="mini-btn" id="fcNext">Câu sau (Phím →) →</button>
+    </div>
+  </div>
+</div>
 
 <script>
 // ── CONFIG: đổi thành repo của bạn ──
@@ -762,6 +826,11 @@ let curSubj = 'all', curChap = 'all', searchQ = '', statusF = 'all';
 let progress = {};
 try { progress = JSON.parse(localStorage.getItem('ex_progress') || '{}') || {}; } catch (e) { progress = {}; }
 function saveProg() { try { localStorage.setItem('ex_progress', JSON.stringify(progress)); } catch (e) {} }
+
+let starred = new Set();
+try { starred = new Set(JSON.parse(localStorage.getItem('ex_bookmarks') || '[]')); } catch (e) { starred = new Set(); }
+function saveBookmarks() { try { localStorage.setItem('ex_bookmarks', JSON.stringify([...starred])); } catch (e) {} }
+
 const hasKey = ex => Array.isArray(ex.choices) && ex.choices.length >= 2 && ex.choices.some(c => c.correct);
 
 // ── Theme ──
@@ -777,36 +846,114 @@ themeBtn.addEventListener('click', () => {
   themeBtn.textContent = next === 'dark' ? '☀️' : '🌙';
 });
 
+function updateDbBadge(status, label) {
+  const el = document.getElementById('dbBadge');
+  if (!el) return;
+  if (status === 'online') {
+    el.className = 'db-badge online';
+    el.textContent = '🔥 Firebase Cloud';
+    el.title = `Dữ liệu đồng bộ trực tiếp từ Firebase Database (${label || ''})`;
+  } else if (status === 'local') {
+    el.className = 'db-badge';
+    el.textContent = '📁 Dữ liệu file';
+    el.title = 'Đang hiển thị từ file cục bộ data/exercises.json';
+  } else {
+    el.className = 'db-badge';
+    el.textContent = '🌐 GitHub Raw';
+  }
+}
+
 // ── Load data ──
 async function loadData() {
-  // Hiện ngay từ bản lưu trong trình duyệt (lần vào sau gần như tức thì), rồi tải bản mới ở nền
+  const bar = document.getElementById('loadingBar');
+  let loaded = false;
+
+  const applyData = (exercises, subjects, chapters) => {
+    allExercises = exercises || [];
+    allSubjects  = subjects  || [];
+    allChapters  = chapters  || {};
+  };
+
+  // 1. Kiểm tra cache trình duyệt trước để hiển thị tức thì
   let cached = null;
   try { cached = localStorage.getItem('ex_data_cache'); } catch (e) {}
-  const apply = txt => {
-    const json = JSON.parse(txt);
-    allExercises = json.exercises || [];
-    allSubjects  = json.subjects  || [];
-    allChapters  = json.chapters  || {};
-  };
-  const bar = document.getElementById('loadingBar');
   if (cached) {
-    try { apply(cached); bar.style.display = 'none'; render(); } catch (e) { cached = null; }
-  }
-  try {
-    const res = await fetch(RAW_URL + '?t=' + Math.floor(Date.now() / 60000));
-    if (!res.ok) throw new Error('fetch failed');
-    const txt = await res.text();
-    if (txt !== cached) {
-      apply(txt);
-      try { localStorage.setItem('ex_data_cache', txt); } catch (e) {}
+    try {
+      const json = JSON.parse(cached);
+      applyData(json.exercises, json.subjects, json.chapters);
       bar.style.display = 'none';
       render();
+    } catch (e) { cached = null; }
+  }
+
+  // 2. Tải từ Firebase Firestore nếu đã cấu hình
+  if (typeof FBService !== 'undefined' && FBService.isConfigured()) {
+    try {
+      const sum = await FBService.fetchSummary();
+      if (sum && sum.subjects && sum.subjects.length) {
+        allSubjects = sum.subjects;
+        allChapters = sum.chapters || {};
+      }
+      const res = await FBService.fetchExercisesPage({ limit: 1200 });
+      if (res && res.exercises && res.exercises.length) {
+        allExercises = res.exercises;
+        if (!allSubjects.length) {
+          allSubjects = [...new Set(allExercises.map(e => e.subject).filter(Boolean))];
+        }
+        loaded = true;
+        updateDbBadge('online', FBService.getConfig()?.projectId);
+        try {
+          localStorage.setItem('ex_data_cache', JSON.stringify({
+            exercises: allExercises, subjects: allSubjects, chapters: allChapters
+          }));
+        } catch (e) {}
+        bar.style.display = 'none';
+        render();
+        return;
+      }
+    } catch (err) {
+      console.warn('Không tải được Firebase, chuyển sang nạp file cục bộ:', err);
     }
-  } catch (e) {
-    if (!cached) {
-      allExercises = []; allSubjects = [];
-      document.getElementById('exList').innerHTML = `<div class="empty"><div class="empty-ico">⚠️</div><div class="empty-txt">Không thể tải dữ liệu. Kiểm tra cấu hình REPO_OWNER và REPO_NAME.</div></div>`;
-      render();
+  }
+
+  // 3. Nếu chưa có từ Firebase -> Thử nạp từ DATA_FILE tương đối (chạy offline / localhost)
+  if (!loaded) {
+    try {
+      const res = await fetch(DATA_FILE + '?t=' + Math.floor(Date.now() / 60000));
+      if (res.ok) {
+        const json = await res.json();
+        applyData(json.exercises, json.subjects, json.chapters);
+        loaded = true;
+        updateDbBadge('local');
+        try { localStorage.setItem('ex_data_cache', JSON.stringify(json)); } catch (e) {}
+        bar.style.display = 'none';
+        render();
+        return;
+      }
+    } catch (e) {}
+  }
+
+  // 4. Fallback tải RAW_URL từ GitHub
+  if (!loaded) {
+    try {
+      const res = await fetch(RAW_URL + '?t=' + Math.floor(Date.now() / 60000));
+      if (res.ok) {
+        const txt = await res.text();
+        const json = JSON.parse(txt);
+        applyData(json.exercises, json.subjects, json.chapters);
+        loaded = true;
+        updateDbBadge('github');
+        try { localStorage.setItem('ex_data_cache', txt); } catch (e) {}
+        bar.style.display = 'none';
+        render();
+        return;
+      }
+    } catch (e) {
+      if (!cached) {
+        allExercises = []; allSubjects = [];
+        document.getElementById('exList').innerHTML = `<div class="empty"><div class="empty-ico">⚠️</div><div class="empty-txt">Không thể tải dữ liệu bài tập. Hãy kiểm tra kết nối mạng hoặc cấu hình Firebase trong trang Admin.</div></div>`;
+        render();
+      }
     }
   }
   bar.style.display = 'none';
@@ -893,19 +1040,25 @@ function renderStats() {
   document.getElementById('sNew').textContent  = allExercises.filter(e => new Date(e.createdAt) > w).length;
 }
 
+const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/\s+/g, ' ');
+
 function getBase() {
+  const q = fold(searchQ.trim());
   return allExercises.filter(e => {
     const ms = curSubj === 'all' || e.subject === curSubj;
     const mc = curChap === 'all' || e.chapter === curChap;
-    const q  = searchQ.toLowerCase();
-    return ms && mc && (!q || e.question.toLowerCase().includes(q) || (e.solution||'').toLowerCase().includes(q));
+    if (!ms || !mc) return false;
+    if (!q) return true;
+    const hay = fold(e.question + ' ' + (e.choices || []).map(c => c.text).join(' ') + ' ' + (e.solution || ''));
+    return q.split(' ').every(w => hay.includes(w));
   });
 }
 function getFiltered() {
   const b = getBase();
-  if (statusF === 'todo')  return b.filter(e => !progress[e.id]);
-  if (statusF === 'done')  return b.filter(e => progress[e.id]);
-  if (statusF === 'wrong') return b.filter(e => progress[e.id] && progress[e.id].ok === false);
+  if (statusF === 'todo')    return b.filter(e => !progress[e.id]);
+  if (statusF === 'done')    return b.filter(e => progress[e.id]);
+  if (statusF === 'wrong')   return b.filter(e => progress[e.id] && progress[e.id].ok === false);
+  if (statusF === 'starred') return b.filter(e => starred.has(e.id));
   return b;
 }
 
@@ -962,6 +1115,8 @@ function cardHtml(ex, i) {
           📖 <span id="sbtxt-${ex.id}">Xem lời giải</span> <span class="arr">▾</span>
         </button>
         <button class="mini-btn" id="mk-${ex.id}" data-mk="${ex.id}" style="display:none"></button>
+        <button class="mini-btn star-btn ${starred.has(ex.id) ? 'starred' : ''}" data-star="${ex.id}" title="Lưu câu yêu thích">${starred.has(ex.id) ? '⭐ Đã lưu' : '☆ Lưu'}</button>
+        <button class="mini-btn copy-btn" data-copy="${ex.id}" title="Sao chép đề bài">📋 Chép</button>
         <button class="mini-btn" id="sl-${ex.id}" data-sel="${ex.id}" style="margin-left:auto">☐ Chọn vào đề</button>
       </div>
       <div class="sol-wrap" id="sw-${ex.id}">
@@ -1282,6 +1437,36 @@ function updateProgress() {
 }
 
 document.getElementById('exList').addEventListener('click', e => {
+  const starBtn = e.target.closest('[data-star]');
+  if (starBtn) {
+    const id = starBtn.dataset.star;
+    if (starred.has(id)) {
+      starred.delete(id);
+      starBtn.classList.remove('starred');
+      starBtn.textContent = '☆ Lưu';
+    } else {
+      starred.add(id);
+      starBtn.classList.add('starred');
+      starBtn.textContent = '⭐ Đã lưu';
+    }
+    saveBookmarks();
+    if (statusF === 'starred') renderExercises();
+    return;
+  }
+  const copyBtn = e.target.closest('[data-copy]');
+  if (copyBtn) {
+    const id = copyBtn.dataset.copy, ex = byId(id);
+    if (ex) {
+      const plain = (ex.question || '').replace(/<[^>]+>/g, '').trim();
+      const choices = (ex.choices || []).map((c, i) => `${['A','B','C','D','E','F'][i]}. ${c.text}`).join('\n');
+      const text = `${plain}\n${choices}\n${ex.solution ? '\nLời giải: ' + ex.solution.replace(/<[^>]+>/g, '') : ''}`;
+      navigator.clipboard.writeText(text).then(() => {
+        copyBtn.textContent = 'Đã chép ✓';
+        setTimeout(() => copyBtn.textContent = '📋 Chép', 1500);
+      });
+    }
+    return;
+  }
   const mk = e.target.closest('[data-mk]');
   if (mk) {
     const id = mk.dataset.mk, ex = byId(id);
@@ -1327,6 +1512,84 @@ document.getElementById('resetProg').addEventListener('click', () => {
   base.forEach(e => delete progress[e.id]);
   saveProg(); renderExercises();
 });
+
+// ══════════ CHẾ ĐỘ FLASHCARD (THẺ GHI NHỚ) ══════════
+let FC = { list: [], cur: 0, flipped: false };
+const fcOv = document.getElementById('fcOv');
+const fcCard = document.getElementById('fcCard');
+const fcBtn = document.getElementById('fcBtn');
+
+if (fcBtn) fcBtn.addEventListener('click', openFlashcard);
+document.getElementById('fcClose').addEventListener('click', closeFlashcard);
+document.getElementById('fcCard').addEventListener('click', flipFlashcard);
+document.getElementById('fcFlip').addEventListener('click', flipFlashcard);
+document.getElementById('fcPrev').addEventListener('click', () => stepFlashcard(-1));
+document.getElementById('fcNext').addEventListener('click', () => stepFlashcard(1));
+
+window.addEventListener('keydown', e => {
+  if (fcOv && !fcOv.hidden) {
+    if (e.code === 'Space') { e.preventDefault(); flipFlashcard(); }
+    else if (e.code === 'ArrowLeft') { e.preventDefault(); stepFlashcard(-1); }
+    else if (e.code === 'ArrowRight') { e.preventDefault(); stepFlashcard(1); }
+    else if (e.code === 'Escape') { e.preventDefault(); closeFlashcard(); }
+  }
+});
+
+function openFlashcard() {
+  const list = getFiltered();
+  if (!list.length) { alert('Không có bài tập nào trong bộ lọc hiện tại.'); return; }
+  FC.list = list;
+  FC.cur = 0;
+  FC.flipped = false;
+  fcOv.hidden = false;
+  document.body.style.overflow = 'hidden';
+  drawFlashcard();
+}
+
+function closeFlashcard() {
+  fcOv.hidden = true;
+  document.body.style.overflow = '';
+}
+
+function flipFlashcard() {
+  FC.flipped = !FC.flipped;
+  fcCard.classList.toggle('flipped', FC.flipped);
+  if (FC.flipped && window.MathJax && MathJax.typesetPromise) {
+    MathJax.typesetPromise([document.getElementById('fcAns'), document.getElementById('fcSol')]).catch(() => {});
+  }
+}
+
+function stepFlashcard(delta) {
+  const next = FC.cur + delta;
+  if (next < 0 || next >= FC.list.length) return;
+  FC.cur = next;
+  FC.flipped = false;
+  fcCard.classList.remove('flipped');
+  drawFlashcard();
+}
+
+function drawFlashcard() {
+  const ex = FC.list[FC.cur];
+  document.getElementById('fcCount').textContent = `Câu ${FC.cur + 1}/${FC.list.length}`;
+  document.getElementById('fcTag').textContent = ex.subject + (ex.chapter ? ` · ${ex.chapter}` : '');
+  document.getElementById('fcQ').innerHTML = ex.question + (ex.choices && ex.choices.length ? renderChoiceHtml(ex.choices) : '');
+  
+  let correctChoice = '';
+  if (ex.choices && ex.choices.length) {
+    const letters = ['A','B','C','D','E','F'];
+    const corr = ex.choices.map((c, i) => c.correct ? `<b>${letters[i]}.</b> ${c.text}` : null).filter(Boolean);
+    if (corr.length) correctChoice = corr.join('<br>');
+  }
+  document.getElementById('fcAns').innerHTML = correctChoice ? `Đáp án đúng: ${correctChoice}` : '(Bài tập tự luận)';
+  document.getElementById('fcSol').innerHTML = ex.solution ? `<b>Lời giải chi tiết:</b><br>${ex.solution}` : '<i>Chưa có lời giải chi tiết.</i>';
+
+  document.getElementById('fcPrev').disabled = FC.cur === 0;
+  document.getElementById('fcNext').disabled = FC.cur === FC.list.length - 1;
+
+  if (window.MathJax && MathJax.typesetPromise) {
+    MathJax.typesetPromise([document.getElementById('fcQ'), document.getElementById('fcAns'), document.getElementById('fcSol')]).catch(() => {});
+  }
+}
 
 // ══════════ ĐỀ NGẪU NHIÊN ══════════
 const ov = document.getElementById('examOv'), box = document.getElementById('examBox');
@@ -1427,10 +1690,11 @@ function drawExam() {
     <div class="ex-bar">
       <div class="timer" id="xTimer">${E.limit ? '⏱ ' + fmt(E.limit - (Date.now() - E.start)) : '⏱ Không giới hạn'}</div>
       <div class="prog-text" style="margin-left:6px">Đã trả lời <b>${answered}/${E.qs.length}</b></div>
-      <button class="mini-btn primary" id="xSubmit" style="margin-left:auto">Nộp bài</button>
+      <button class="mini-btn" id="xFlag" style="margin-left:auto">${q.flagged ? '🚩 Bỏ cờ' : '🏳️ Đặt cờ'}</button>
+      <button class="mini-btn primary" id="xSubmit">Nộp bài</button>
       <button class="mini-btn" id="xQuit">Thoát</button>
     </div>
-    <div class="qgrid">${E.qs.map((x, i) => `<button class="qdot ${x.ans != null ? 'ans' : ''} ${i === E.cur ? 'cur' : ''}" data-q="${i}">${i + 1}</button>`).join('')}</div>
+    <div class="qgrid">${E.qs.map((x, i) => `<button class="qdot ${x.ans != null ? 'ans' : ''} ${x.flagged ? 'flagged' : ''} ${i === E.cur ? 'cur' : ''}" data-q="${i}" title="${x.flagged ? 'Đã đặt cờ xem lại' : ''}">${x.flagged ? '🚩' : (i + 1)}</button>`).join('')}</div>
     <div class="ex-card" style="animation:none">
       <div class="ex-meta"><span class="ex-num">Câu ${E.cur + 1}/${E.qs.length}</span><span class="ex-tag ${tagClass(ex.subject)}">${esc(ex.subject)}</span>${ex.chapter ? `<span class="ex-chapter">📖 ${esc(ex.chapter)}</span>` : ''}</div>
       <div class="ex-question">${ex.question}</div>
@@ -1448,6 +1712,7 @@ function drawExam() {
     q.ans = (q.ans === oi) ? null : oi;   // bấm lại để bỏ chọn
     drawExam();
   });
+  $('xFlag').addEventListener('click', () => { q.flagged = !q.flagged; drawExam(); });
   $('xPrev').addEventListener('click', () => { if (E.cur > 0) { E.cur--; drawExam(); ov.scrollTop = 0; } });
   $('xNext').addEventListener('click', () => { if (E.cur < E.qs.length - 1) { E.cur++; drawExam(); ov.scrollTop = 0; } });
   $('xSubmit').addEventListener('click', () => submitExam(false));
@@ -1462,12 +1727,15 @@ function submitExam(auto) {
   const used = Math.min(Date.now() - E.start, E.limit || Infinity);
   const ok = E.qs.filter(x => x.ans != null && x.ex.choices[x.ans].correct).length;
   const n = E.qs.length;
+  const wrongList = E.qs.filter(x => x.ans == null || !x.ex.choices[x.ans].correct).map(x => x.ex);
+
   box.innerHTML = `
     <h2>${auto ? '⏰ Hết giờ!' : 'Kết quả bài làm'}</h2>
     <div class="score-box"><div class="score-n">${ok}/${n}</div>
       <div class="prog-text">${(ok / n * 100).toFixed(0)}% · đúng ${ok} · sai ${E.qs.filter(x => x.ans != null).length - ok} · bỏ trống ${un} · thời gian ${fmt(used)}</div></div>
     <div style="display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap">
       <button class="mini-btn primary" id="rAgain">🎲 Tạo đề mới</button>
+      ${wrongList.length ? '<button class="mini-btn" id="rRetryWrong" style="border-color:var(--accent);color:var(--accent)">↺ Làm lại ' + wrongList.length + ' câu sai</button>' : ''}
       <button class="mini-btn" id="rClose">Đóng</button></div>
     <div class="qgrid">${E.qs.map((x, i) => `<a class="qdot ${x.ans == null ? '' : x.ex.choices[x.ans].correct ? 'ok' : 'bad'}" href="#rv${i}" style="display:flex;align-items:center;justify-content:center;text-decoration:none">${i + 1}</a>`).join('')}</div>
     ${E.qs.map((x, i) => `
@@ -1479,6 +1747,12 @@ function submitExam(auto) {
         ${x.ex.solution ? `<details class="rv-sol"><summary>📖 Xem lời giải</summary><div class="sol-content" style="margin-top:8px">${x.ex.solution}</div></details>` : ''}
       </div>`).join('')}`;
   document.getElementById('rAgain').addEventListener('click', openSetup);
+  const retryBtn = document.getElementById('rRetryWrong');
+  if (retryBtn) {
+    retryBtn.addEventListener('click', () => {
+      startExam(wrongList, wrongList.length, Math.ceil(wrongList.length * 1.5), true);
+    });
+  }
   document.getElementById('rClose').addEventListener('click', closeExam);
   ov.scrollTop = 0;
   box.querySelectorAll('details.rv-sol').forEach(d => d.addEventListener('toggle', () => typeset(d)));
